@@ -600,3 +600,13 @@ html, body {
   background: linear-gradient(180deg, #3c7ec2, #1f4f82);
   border-color: #9ecbff;
 }
+
+/* Hero breathing and waving animation on Home Screen */
+.bg-img {
+  animation: heroPulse 3.5s ease-in-out infinite alternate;
+}
+
+@keyframes heroPulse {
+  0% { transform: scale(1.02) translateY(0px); }
+  100% { transform: scale(1.04) translateY(-3px); }
+}
