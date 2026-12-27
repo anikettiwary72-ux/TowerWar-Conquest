@@ -1,12 +1,10 @@
 /* =========================================================
-   Tower War: Conquest — Core Game Engine (game.js)
+   Tower War: Conquest — Upgraded Core Game Engine (game.js)
+   - Helmet + Sword + Armour + Shield cartoon soldiers
+   - Mid-lane clashes (sparks + metallic sound)
+   - Distinct sounds: Clash, Hit/Push, Death, Capture, 3-Star Victory
+   - 3-Star pop animation on Victory Modal
    - Source tower count NEVER drains when sending soldiers
-   - Only enemy hits reduce a tower's count
-   - Dynamic current level (1–100) with HARD (5x) & BOSS (10x)
-   - Level 1 interactive tutorial + SKIP button
-   - 4 Power-ups: Speed Boost, Bomb Strike, Shield, Upgrade
-   - Progressive factions: Blue, Red, Yellow, Purple, Green, Orange
-   - Local save + Google Sign-In Sync placeholder
    ========================================================= */
 
 const STORAGE_KEY = 'towerwar_conquest_save_v1';
@@ -33,7 +31,7 @@ function defaultState() {
     gems: 50,
     unlockedLevel: 1,
     currentLevel: 1,
-    stars: {}, // { levelNum: 1..3 }
+    stars: {},
     tutorialDone: false,
     musicOn: true,
     sfxOn: true
@@ -74,11 +72,25 @@ function playBeep(freq = 440, dur = 0.08, type = 'triangle', vol = 0.08) {
   const gain = audioCtx.createGain();
   osc.type = type;
   osc.frequency.value = freq;
-  gain.gain.value = vol;
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
   osc.connect(gain);
   gain.connect(audioCtx.destination);
   osc.start();
   osc.stop(audioCtx.currentTime + dur);
+}
+
+// Alag-alag Battle Sounds
+function sfxClash() { playBeep(1200 + Math.random() * 400, 0.05, 'sawtooth', 0.04); }
+function sfxHitTower() { playBeep(280, 0.07, 'square', 0.05); }
+function sfxDeath() { playBeep(110, 0.1, 'triangle', 0.06); }
+function sfxCapture(isBlue) {
+  playBeep(isBlue ? 520 : 210, 0.12, 'triangle', 0.09);
+  setTimeout(() => playBeep(isBlue ? 760 : 160, 0.16, 'triangle', 0.09), 90);
+}
+function sfxStarDing(idx) {
+  const notes = [587, 740, 880];
+  playBeep(notes[idx] || 880, 0.18, 'triangle', 0.1);
 }
 
 /* ==================== SCREENS & UI SYNC ==================== */
@@ -185,7 +197,6 @@ function renderCampaignMap() {
   const height = 3400;
   container.style.minHeight = height + 'px';
 
-  // Winding S-curve path coordinates
   const points = [];
   for (let i = 1; i <= totalLevels; i++) {
     const t = (i - 1) / (totalLevels - 1);
@@ -194,7 +205,6 @@ function renderCampaignMap() {
     points.push({ lvl: i, xPct, y });
   }
 
-  // Draw road SVG
   const svgNS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(svgNS, 'svg');
   svg.setAttribute('width', '100%');
@@ -219,7 +229,6 @@ function renderCampaignMap() {
   svg.setAttribute('preserveAspectRatio', 'none');
   container.appendChild(svg);
 
-  // Draw nodes
   points.forEach(p => {
     const btn = document.createElement('button');
     btn.className = 'map-node';
@@ -276,7 +285,6 @@ function renderCampaignMap() {
     container.appendChild(btn);
   });
 
-  // Scroll to current level
   const target = points[state.currentLevel - 1];
   if (target) {
     const sc = document.getElementById('map-scroll');
@@ -299,6 +307,7 @@ let towers = [];
 let lanes = [];
 let troops = [];
 let particles = [];
+let shockwaves = [];
 let dragFrom = null;
 let dragPos = null;
 let lastTime = 0;
@@ -373,6 +382,7 @@ function startLevel(lvl) {
   lanes = [];
   troops = [];
   particles = [];
+  shockwaves = [];
   dragFrom = null;
   dragPos = null;
   speedBoostTimer = 0;
@@ -412,7 +422,6 @@ function addOrToggleLane(from, to) {
     lanes.splice(exists, 1);
     return;
   }
-  // Allow up to 3 lanes per tower
   const out = lanes.filter(l => l.from.id === from.id);
   if (out.length >= 3) {
     const idx = lanes.indexOf(out[0]);
@@ -451,12 +460,16 @@ canvas.addEventListener('pointerup', e => {
   dragPos = null;
 });
 
-function spawnPop(x, y, color) {
-  for (let i = 0; i < 6; i++) {
+function spawnPop(x, y, color, count = 6, size = 3.5) {
+  for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
-    const sp = 30 + Math.random() * 60;
-    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35, color });
+    const sp = 35 + Math.random() * 65;
+    particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.35, color, size });
   }
+}
+
+function spawnShockwave(x, y, color) {
+  shockwaves.push({ x, y, r: 10, maxR: 42, life: 0.3, color });
 }
 
 function updateDominanceBar() {
@@ -505,11 +518,24 @@ function checkWinLoss() {
     }
     state.currentLevel = Math.min(100, activeLevel + 1);
     saveState();
-    playBeep(784, 0.25);
+
+    // Star pop sound sequence
+    for (let s = 0; s < earnedStars; s++) {
+      setTimeout(() => sfxStarDing(s), s * 250);
+    }
+
+    let starsHtml = '';
+    for (let s = 0; s < 3; s++) {
+      if (s < earnedStars) {
+        starsHtml += `<span class="star-pop">★</span>`;
+      } else {
+        starsHtml += `<span style="font-size:36px;color:#546e7a;">☆</span>`;
+      }
+    }
 
     openModal(`
       <h2>MEGA CAPTURE!</h2>
-      <p>${'★'.repeat(earnedStars)}${'☆'.repeat(3 - earnedStars)}</p>
+      <div style="margin:10px 0;">${starsHtml}</div>
       <p>Coins +${120 + activeLevel * 10}</p>
       <button class="modal-btn" id="m-next-btn">NEXT LEVEL</button>
       <button class="modal-btn secondary" id="m-map-btn">TOUR MAP</button>
@@ -534,7 +560,6 @@ function update(dt) {
   if (speedBoostTimer > 0) speedBoostTimer = Math.max(0, speedBoostTimer - dt);
   if (shieldTimer > 0) shieldTimer = Math.max(0, shieldTimer - dt);
 
-  // Tower regen & spawning (SOURCE TOWER COUNT NEVER DRAINS!)
   towers.forEach(t => {
     if (t.owner !== 'neutral') {
       t.count = Math.min(t.max, t.count + t.regen * dt);
@@ -545,8 +570,6 @@ function update(dt) {
         if (t.spawnCd <= 0) {
           t.spawnCd = rate;
           outLanes.forEach(l => {
-            // IMPORTANT: Do NOT decrement t.count here!
-            // Source tower keeps its count until an enemy soldier hits it.
             troops.push({
               x: t.x,
               y: t.y,
@@ -554,7 +577,8 @@ function update(dt) {
               to: l.to,
               owner: t.owner,
               speed: (t.owner === 'blue' && speedBoostTimer > 0) ? 135 : 85,
-              phase: Math.random() * Math.PI * 2
+              phase: Math.random() * Math.PI * 2,
+              dir: l.to.x >= t.x ? 1 : -1
             });
           });
         }
@@ -578,29 +602,57 @@ function update(dt) {
     });
   }
 
-  // Move troops
+  // Mid-lane Soldier vs Soldier Clash (Sparks + Sound + Death puff)
+  for (let i = troops.length - 1; i >= 0; i--) {
+    const a = troops[i];
+    if (!a) continue;
+    for (let j = i - 1; j >= 0; j--) {
+      const b = troops[j];
+      if (!b || a.owner === b.owner) continue;
+      if (Math.hypot(a.x - b.x, a.y - b.y) < 16) {
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        spawnPop(mx, my, '#fff176', 7, 3); // metallic sparks
+        spawnPop(mx, my, '#cfd8dc', 4, 5); // death smoke
+        sfxClash();
+        sfxDeath();
+        troops.splice(i, 1);
+        troops.splice(j, 1);
+        i--;
+        break;
+      }
+    }
+  }
+
+  // Move troops & handle tower hits
   for (let i = troops.length - 1; i >= 0; i--) {
     const u = troops[i];
     const dx = u.to.x - u.x;
     const dy = u.to.y - u.y;
     const dist = Math.hypot(dx, dy);
     u.phase += dt * 14;
+    u.dir = dx >= 0 ? 1 : -1;
+
     if (dist < 22) {
       const target = u.to;
       if (target.owner === u.owner) {
         target.count = Math.min(target.max, target.count + 0.5);
       } else {
         if (target.owner === 'blue' && shieldTimer > 0) {
-          spawnPop(u.x, u.y, '#64b5f6');
+          spawnPop(u.x, u.y, '#64b5f6', 6);
+          sfxClash();
         } else {
           target.count -= 1;
-          spawnPop(u.x, u.y, FACTION_COLORS[u.owner].body);
+          spawnPop(u.x, u.y, FACTION_COLORS[u.owner].body, 6);
+          spawnShockwave(target.x, target.y, FACTION_COLORS[u.owner].roof);
+          sfxHitTower();
           if (target.count <= 0) {
             target.owner = u.owner;
             target.count = 4;
             target.regen = target.owner === 'blue' ? 0.85 : 0.55;
             lanes = lanes.filter(l => l.from.id !== target.id);
-            playBeep(target.owner === 'blue' ? 680 : 240, 0.14);
+            sfxCapture(target.owner === 'blue');
+            spawnShockwave(target.x, target.y, '#ffd84d');
           }
         }
       }
@@ -611,7 +663,7 @@ function update(dt) {
     u.y += (dy / dist) * u.speed * dt;
   }
 
-  // Particles
+  // Particles & Shockwaves
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
     p.x += p.vx * dt;
@@ -619,9 +671,85 @@ function update(dt) {
     p.life -= dt;
     if (p.life <= 0) particles.splice(i, 1);
   }
+  for (let i = shockwaves.length - 1; i >= 0; i--) {
+    const s = shockwaves[i];
+    s.r += 110 * dt;
+    s.life -= dt;
+    if (s.life <= 0) shockwaves.splice(i, 1);
+  }
 
   updateDominanceBar();
   checkWinLoss();
+}
+
+function drawHeroSoldier(u) {
+  const col = FACTION_COLORS[u.owner];
+  const bob = Math.abs(Math.sin(u.phase)) * 3;
+  const swing = Math.sin(u.phase * 1.3) * 0.45;
+
+  ctx.save();
+  ctx.translate(u.x, u.y - bob);
+  ctx.scale(u.dir, 1);
+
+  // Ground shadow
+  ctx.fillStyle = 'rgba(0,0,0,0.32)';
+  ctx.beginPath();
+  ctx.ellipse(0, 10 + bob, 7, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Armour torso
+  ctx.fillStyle = col.body;
+  ctx.strokeStyle = '#1b2631';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.roundRect(-6, -3, 12, 11, 3);
+  ctx.fill();
+  ctx.stroke();
+
+  // Chest belt / strap
+  ctx.fillStyle = '#5d4037';
+  ctx.fillRect(-6, 3, 12, 2.5);
+
+  // Round shield (left side)
+  ctx.fillStyle = col.roof;
+  ctx.strokeStyle = '#ffd54f';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(-6, 2, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Head
+  ctx.fillStyle = '#ffe0b2';
+  ctx.beginPath();
+  ctx.arc(0, -7, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Helmet + goggles
+  ctx.fillStyle = col.roof;
+  ctx.strokeStyle = '#1b2631';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(0, -8.5, 5.8, Math.PI, 0);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#263238';
+  ctx.fillRect(-3.5, -10, 7, 2.2);
+
+  // Swinging Sword (right hand)
+  ctx.save();
+  ctx.translate(6, 1);
+  ctx.rotate(-0.6 + swing);
+  ctx.fillStyle = '#eceff1';
+  ctx.strokeStyle = '#37474f';
+  ctx.lineWidth = 1;
+  ctx.fillRect(0, -11, 2.5, 11);
+  ctx.strokeRect(0, -11, 2.5, 11);
+  ctx.fillStyle = '#ffd54f';
+  ctx.fillRect(-2, -1.5, 6.5, 2.2);
+  ctx.restore();
+
+  ctx.restore();
 }
 
 function draw() {
@@ -633,7 +761,6 @@ function draw() {
   if (battleBg.complete && battleBg.naturalWidth > 0) {
     ctx.drawImage(battleBg, 0, 0, W, H);
   } else {
-    // Fallback sunlit grass + river
     ctx.fillStyle = '#6db34a';
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = '#3c9ed6';
@@ -644,7 +771,6 @@ function draw() {
     ctx.fillRect(W * 0.39, H * 0.72, W * 0.22, 28);
   }
 
-  // Draw supply lanes
   lanes.forEach(l => {
     const col = FACTION_COLORS[l.from.owner].lane;
     ctx.save();
@@ -658,7 +784,6 @@ function draw() {
     ctx.restore();
   });
 
-  // Drag line
   if (dragFrom && dragPos) {
     ctx.save();
     ctx.strokeStyle = '#80d8ff';
@@ -671,33 +796,20 @@ function draw() {
     ctx.restore();
   }
 
-  // Animated running soldiers
-  troops.forEach(u => {
-    const col = FACTION_COLORS[u.owner];
-    const bob = Math.abs(Math.sin(u.phase)) * 3;
+  // Shockwaves
+  shockwaves.forEach(s => {
     ctx.save();
-    ctx.translate(u.x, u.y - bob);
-    // shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.strokeStyle = s.color;
+    ctx.globalAlpha = Math.max(0, s.life * 3);
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.ellipse(0, 8 + bob, 6, 3, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // body
-    ctx.fillStyle = col.body;
-    ctx.beginPath();
-    ctx.roundRect(-5, -2, 10, 10, 3);
-    ctx.fill();
-    // head + helmet
-    ctx.fillStyle = '#ffe0b2';
-    ctx.beginPath();
-    ctx.arc(0, -6, 5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = col.roof;
-    ctx.beginPath();
-    ctx.arc(0, -8, 5.5, Math.PI, 0);
-    ctx.fill();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
   });
+
+  // Hero Soldiers with Helmet + Sword + Shield
+  troops.forEach(drawHeroSoldier);
 
   // Towers
   towers.forEach(t => {
@@ -711,12 +823,10 @@ function draw() {
       ctx.arc(0, 0, 36, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // shadow
     ctx.fillStyle = 'rgba(0,0,0,0.35)';
     ctx.beginPath();
     ctx.ellipse(0, 22, 26, 10, 0, 0, Math.PI * 2);
     ctx.fill();
-    // base tower
     ctx.fillStyle = col.body;
     ctx.strokeStyle = '#1b2631';
     ctx.lineWidth = 2.5;
@@ -724,13 +834,11 @@ function draw() {
     ctx.roundRect(-22, -20, 44, 42, 10);
     ctx.fill();
     ctx.stroke();
-    // roof rim
     ctx.fillStyle = col.roof;
     ctx.beginPath();
     ctx.roundRect(-25, -26, 50, 14, 6);
     ctx.fill();
     ctx.stroke();
-    // number
     ctx.fillStyle = '#fff';
     ctx.font = '900 18px Segoe UI, sans-serif';
     ctx.textAlign = 'center';
@@ -748,7 +856,7 @@ function draw() {
     ctx.fillStyle = p.color;
     ctx.globalAlpha = Math.max(0, p.life * 2.5);
     ctx.beginPath();
-    ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+    ctx.arc(p.x, p.y, p.size || 4, 0, Math.PI * 2);
     ctx.fill();
   });
   ctx.globalAlpha = 1;
@@ -775,7 +883,8 @@ document.querySelectorAll('.power-btn').forEach(btn => {
       const enemy = towers.find(t => t.owner !== 'blue' && t.owner !== 'neutral');
       if (enemy) {
         enemy.count = Math.max(1, enemy.count - 8);
-        spawnPop(enemy.x, enemy.y, '#ff7043');
+        spawnPop(enemy.x, enemy.y, '#ff7043', 12, 5);
+        spawnShockwave(enemy.x, enemy.y, '#ff5722');
         playBeep(160, 0.25, 'sawtooth');
       }
     } else if (p === 'shield') {
@@ -784,7 +893,7 @@ document.querySelectorAll('.power-btn').forEach(btn => {
     } else if (p === 'upgrade') {
       towers.filter(t => t.owner === 'blue').forEach(t => {
         t.count = Math.min(t.max, t.count + 5);
-        spawnPop(t.x, t.y, '#69f0ae');
+        spawnPop(t.x, t.y, '#69f0ae', 8);
       });
       playBeep(820, 0.15);
     }
@@ -814,5 +923,4 @@ document.getElementById('battle-sfx-btn').onclick = toggleSfx;
 document.getElementById('home-music-btn').onclick = toggleMusic;
 document.getElementById('battle-music-btn').onclick = toggleMusic;
 
-// Initial render
 updateHomeUI();
