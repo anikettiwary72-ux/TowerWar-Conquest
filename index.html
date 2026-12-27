@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Tower War: Conquest</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- HOME SCREEN -->
+    <section id="home-screen" class="screen active">
+      <img src="assets/bg_home.png" alt="Home Background" class="bg-img" />
+      <div class="home-top">
+        <div class="profile-card" id="open-profile-btn">
+          <div class="avatar-ring"></div>
+          <div class="profile-meta">
+            <div class="profile-name" id="home-player-name">COMMANDER</div>
+            <div class="xp-row">
+              <span class="lvl-badge" id="home-lvl-badge">1</span>
+              <div class="xp-bar"><div class="xp-fill" id="home-xp-fill"></div></div>
+            </div>
+          </div>
+          <div class="currency-group">
+            <div class="curr-pill coins"><span id="home-coins">0</span></div>
+            <div class="curr-pill gems"><span id="home-gems">0</span></div>
+          </div>
+        </div>
+        <div class="top-icon-stack">
+          <button class="icon-btn" id="home-settings-btn" title="Settings">⚙</button>
+          <button class="icon-btn" id="home-sfx-btn" title="SFX">🔊</button>
+          <button class="icon-btn" id="home-music-btn" title="Music">♪</button>
+        </div>
+      </div>
+
+      <div class="home-actions">
+        <div class="play-wrap">
+          <div class="level-tag" id="home-play-label">LEVEL 1</div>
+          <button class="btn-play" id="btn-play-current">PLAY</button>
+        </div>
+        <button class="btn-map-card" id="btn-open-map">
+          <span>CAMPAIGN MAP</span>
+          <small>(1–100)</small>
+        </button>
+      </div>
+
+      <nav class="bottom-nav">
+        <button class="nav-tab" data-tab="shop">Shop</button>
+        <button class="nav-tab" data-tab="troops">Troops</button>
+        <button class="nav-tab active" data-tab="battle">Battle</button>
+        <button class="nav-tab" data-tab="map" id="nav-map-btn">Tour Map</button>
+        <button class="nav-tab" data-tab="rank">Rank</button>
+      </nav>
+    </section>
+
+    <!-- CAMPAIGN TOUR MAP (1-100) -->
+    <section id="map-screen" class="screen">
+      <header class="map-header">
+        <button class="icon-btn" id="map-back-btn">←</button>
+        <div class="map-title">CAMPAIGN TOUR: 1–100</div>
+        <div class="star-pill" id="map-total-stars">★ 0 / 300</div>
+      </header>
+      <div class="map-scroll" id="map-scroll">
+        <div class="map-canvas-wrap" id="map-nodes-container"></div>
+      </div>
+      <div class="map-footer">
+        <div class="current-lvl-strip" id="map-current-strip">CURRENT: LEVEL 1</div>
+        <button class="btn-battle-now" id="map-battle-btn">BATTLE</button>
+      </div>
+    </section>
+
+    <!-- BATTLE SCREEN -->
+    <section id="battle-screen" class="screen">
+      <header class="battle-hud">
+        <button class="icon-btn" id="battle-pause-btn">⏸</button>
+        <div class="battle-title" id="battle-level-title">LEVEL 1</div>
+        <div class="hud-audio">
+          <button class="icon-btn" id="battle-music-btn">♪</button>
+          <button class="icon-btn" id="battle-sfx-btn">🔊</button>
+        </div>
+      </header>
+      <div class="dominance-bar" id="dominance-bar"></div>
+      <div class="canvas-stage">
+        <canvas id="game-canvas"></canvas>
+        <!-- Level 1 Tutorial Overlay -->
+        <div id="tutorial-overlay" class="tutorial-overlay hidden">
+          <div class="tutorial-box">
+            <p id="tutorial-text">Blue Tower se drag karke Grey Tower tak lane banao!</p>
+            <button id="tutorial-skip-btn" class="btn-skip">SKIP</button>
+          </div>
+        </div>
+      </div>
+      <div class="powerup-bar">
+        <button class="power-btn" data-power="speed">SPEED<br/>BOOST</button>
+        <button class="power-btn" data-power="bomb">BOMB<br/>STRIKE</button>
+        <button class="power-btn" data-power="shield">SHIELD</button>
+        <button class="power-btn upgrade" data-power="upgrade">UPGRADE</button>
+      </div>
+    </section>
+
+    <!-- MODALS -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div class="modal-card" id="modal-card"></div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
